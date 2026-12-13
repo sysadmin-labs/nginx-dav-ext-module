@@ -3,12 +3,21 @@
 # (master_process off) end to end with curl and shuts it down with QUIT, so
 # the pools are freed and whatever is left here belongs to nginx core.
 #
-# This is measured, not assumed: with an empty file the driver reports exactly
-# this one definite loss and nothing else, and no frame from
-# ngx_http_dav_ext_module.c appears in it.  nginx allocates the environment
-# array once and lets the process exit reclaim it.  If a later nginx brings a
-# new finding, valgrind prints a full trace; add it then, with a name and a
-# reason, rather than keeping one here on the chance that it is still needed.
+# The first one is measured here: with an empty file the driver reports that
+# definite loss and no frame from ngx_http_dav_ext_module.c appears in it.
+# nginx allocates the environment array once and lets the process exit
+# reclaim it.
+#
+# The second one was measured in nginx-http-auth-digest, which drives nginx
+# the same way.  Whether valgrind reports the connection and event arrays
+# depends on the path nginx takes out of ngx_single_process_cycle, so that
+# job called one unchanged commit broken on some runs and sound on the ones
+# around them.  Both arrays come from ngx_event_process_init, which no module
+# calls, so the entry is here before the coin lands that way in this suite.
+#
+# If a later nginx brings a new finding, valgrind prints a full trace; add it
+# then, with a name and a reason, rather than keeping one here on the chance
+# that it is still needed.
 
 {
    nginx keeps the environment array until the process ends
@@ -17,5 +26,15 @@
    fun:malloc
    fun:ngx_alloc
    fun:ngx_set_environment
+   ...
+}
+
+{
+   nginx keeps the connection and event arrays until the process ends
+   Memcheck:Leak
+   match-leak-kinds: definite,indirect
+   fun:malloc
+   fun:ngx_alloc
+   fun:ngx_event_process_init
    ...
 }
